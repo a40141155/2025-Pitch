@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pitch 現場控制｜議程顯示（單頁版）</title>
+  <style>
+    :root{
+      --bg:#0b1020; --panel:#0f172a; --muted:#94a3b8; --text:#e5e7eb; --accent:#38bdf8; --ok:#34d399; --warn:#f59e0b; --border:#1f2937;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:radial-gradient(1200px 600px at 10% -10%, #1e293b 0%, #0b1020 50%, #070b18 100%);
+         font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Helvetica Neue",Arial; color:var(--text)}
+    header{position:sticky;top:0;z-index:10;border-bottom:1px solid var(--border);
+      background:linear-gradient(180deg,#0d1328e6 0%,#0d132800 100%);backdrop-filter:blur(6px)}
+    .nav{display:flex;gap:8px;align-items:center;padding:10px 16px}
+    .brand{font-weight:800;letter-spacing:.3px}
+    .spacer{flex:1}
+    .tab{border:1px solid var(--border);background:#0b1226;border-radius:999px;padding:8px 14px;cursor:pointer;opacity:.9;color:var(--text)}
+    .tab.active{background:linear-gradient(180deg,#11233f,#0b1226);color:#dbeafe}
+
+    main{max-width:1200px;margin:0 auto;padding:20px}
+    .section{display:none}
+    .section.active{display:block}
+
+    .hero{padding:14px 16px;border:1px solid var(--border);border-radius:14px;background:linear-gradient(180deg,#0c152a,#0a1124)}
+    .muted{color:var(--muted)}
+
+    table{width:100%;border-collapse:collapse;border:1px solid var(--border);border-radius:12px;overflow:hidden}
+    th,td{padding:10px;border-bottom:1px solid #111827}
+    th{background:#0a1224;text-align:left;color:#cbd5e1}
+    tr:hover td{background:#0e1a34}
+
+    .row{display:flex;gap:10px;flex-wrap:wrap}
+    .btn{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid var(--border);border-radius:10px;background:#0b1226;color:var(--text);cursor:pointer;text-decoration:none}
+    .btn.primary{background:linear-gradient(180deg,#0b2740,#0e1b2f)}
+    .btn.ok{background:linear-gradient(180deg,#0b392f,#0b1f1b);border-color:#134e4a}
+    .btn.warn{background:linear-gradient(180deg,#3a2a0a,#1a1205);border-color:#4f2d04}
+
+    .panel{border:1px solid var(--border);border-radius:14px;background:#0b1226;padding:14px}
+
+    /* 舞台畫面 */
+    .stage{border:1px solid #23314f;border-radius:18px;background:linear-gradient(180deg,#0b142b,#0a0f24);padding:24px;margin-top:12px;min-height:42vh;display:flex;align-items:center;justify-content:center}
+    .stageCard{max-width:1100px;width:100%;text-align:center}
+    .stageLogo{height:120px;max-width:60%;object-fit:contain;margin:0 auto 12px;display:none}
+    .stageTitle{font-size:48px;margin:0 0 4px;letter-spacing:.5px}
+    .stageTime{font-size:18px;color:#a5b4fc}
+    .stageNext{margin-top:18px;color:#86efac}
+
+    .list{display:grid;grid-template-columns:repeat(1,1fr);gap:8px}
+    @media(min-width:800px){.list{grid-template-columns:repeat(2,1fr)}}
+    .card{border:1px solid var(--border);border-radius:12px;padding:12px;background:#0b1226;display:flex;gap:10px;align-items:center}
+    .num{font-weight:700;color:#93c5fd}
+
+    /* 編輯器 */
+    details.editor{margin-top:12px}
+    textarea{width:100%;min-height:120px;background:#0a1124;color:#e5e7eb;border:1px solid #1f2a44;border-radius:10px;padding:10px;font-family:ui-monospace,monospace}
+
+    /* debug bar */
+    #testbar{display:none;margin:8px 0 0;padding:8px 12px;border-radius:10px}
+    #testbar.ok{background:#052216;border:1px solid #14532d}
+    #testbar.bad{background:#2a0a0a;border:1px solid #7f1d1d}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav">
+      <div class="brand">🎤 Pitch 現場控制 & 議程</div>
+      <div class="spacer"></div>
+      <button class="tab active" data-tab="agenda">議程</button>
+      <button class="tab" data-tab="control">控制</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- 議程 -->
+    <section id="agenda" class="section active">
+      <div class="hero">
+        <div class="row" style="align-items:center;justify-content:space-between">
+          <h2 style="margin:0">議程表</h2>
+          <div class="row">
+            <select id="agendaDay" class="btn">
+              <option value="day1">Day 1</option>
+              <option value="day2">Day 2</option>
+            </select>
+            <button id="toControl" class="btn">切到控制台</button>
+          </div>
+        </div>
+        <p class="muted" style="margin:.5rem 0 0">先在控制台匯入/編輯議程；這裡只顯示結果。</p>
+      </div>
+      <div id="agendaTableWrap" style="margin-top:12px"></div>
+    </section>
+
+    <!-- 控制 -->
+    <section id="control" class="section">
+      <div class="panel">
+        <div class="row" style="align-items:center;justify-content:space-between">
+          <div class="row">
+            <label class="btn" style="gap:6px">場次：
+              <select id="session" class="btn"><option value="day1">Day 1</option><option value="day2">Day 2</option></select>
+            </label>
+            <button id="prev" class="btn">⬅️ 上一位</button>
+            <button id="next" class="btn">下一位 ➡️</button>
+            <button id="blank" class="btn warn">⛔ 空白</button>
+            <button id="full" class="btn primary">🖥️ 舞台全螢幕</button>
+          </div>
+          <div class="row">
+            <button id="openEditor" class="btn">📝 匯入/編輯議程</button>
+            <button id="saveData" class="btn ok">💾 儲存</button>
+            <button id="loadData" class="btn">📂 載入</button>
+          </div>
+        </div>
+
+        <details class="editor" id="editor">
+          <summary class="muted">快速匯入（CSV 每行格式：<code>時間,公司名稱,Logo網址(可省略)</code>）。可分別套用到 Day1/Day2。</summary>
+          <textarea id="csv" placeholder="例如：
+13:30 - 13:40, 杰悉科技, logos/jessy.png
+13:40 - 13:50, 智然智能
+..."></textarea>
+          <div class="row" style="margin-top:8px">
+            <button class="btn" id="applyDay1">套用到 Day 1</button>
+            <button class="btn" id="applyDay2">套用到 Day 2</button>
+            <button class="btn" id="clearDay">清空目前場次</button>
+          </div>
+        </details>
+
+        <div class="row" style="margin-top:12px;align-items:flex-start">
+          <div style="flex:1;min-width:320px">
+            <h3 style="margin:0 0 8px">名單（點選可立即顯示）</h3>
+            <div id="list" class="list"></div>
+          </div>
+          <div style="flex:1.2;min-width:340px">
+            <h3 style="margin:0 0 8px">舞台畫面（預覽）</h3>
+            <div class="stage" id="stage">
+              <div class="stageCard">
+                <img class="stageLogo" id="stageLogo" alt="logo" />
+                <div class="stageTitle" id="stageTitle">尚未開始</div>
+                <div class="stageTime" id="stageTime"></div>
+                <div class="stageNext" id="stageNext"></div>
+              </div>
+            </div>
+            <div class="muted" style="margin-top:6px">提示：F 鍵可切換全螢幕。</div>
+          </div>
+        </div>
+        <div id="testbar"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // ===== 資料模型（預設為空；請用匯入功能填入） =====
+    const state = {
+      schedules: {
+        day1: [
+          { time: '14:15–14:25', companyId: 'day1-01', name: '睿田能源有限公司', logo: '' },
+          { time: '14:25–14:35', companyId: 'day1-02', name: '振生半導體股份有限公司', logo: '' },
+          { time: '14:35–14:45', companyId: 'day1-03', name: '聯覺科技股份有限公司', logo: '' },
+          { time: '14:45–14:55', companyId: 'day1-04', name: '光影立方智能科技股份有限公司', logo: '' },
+          { time: '14:55–15:05', companyId: 'day1-05', name: '碩準生技股份有限公司', logo: '' },
+          { time: '15:05–15:15', companyId: 'day1-06', name: '智能資安科技股份有限公司', logo: '' },
+          { time: '15:15–15:25', companyId: 'day1-07', name: '摯陞數位科技有限公司', logo: '' },
+          { time: '15:25–15:35', companyId: 'day1-08', name: '杰悉科技股份有限公司', logo: '' },
+          { time: '15:35–15:45', companyId: 'day1-09', name: '源灃節能科技有限公司', logo: '' },
+          { time: '15:55–16:05', companyId: 'day1-10', name: '那啥科技有限公司', logo: '' },
+        ],
+        day2: [
+          { time: '10:00–10:10', companyId: 'day2-01', name: '意恩醫研有限公司', logo: '' },
+          { time: '10:10–10:20', companyId: 'day2-02', name: '艾達特整合分析有限公司', logo: '' },
+          { time: '10:20–10:30', companyId: 'day2-03', name: '可澍科技有限公司', logo: '' },
+          { time: '10:30–10:40', companyId: 'day2-04', name: '駑迪動力設計有限公司', logo: '' },
+          { time: '10:40–10:50', companyId: 'day2-05', name: '睿田能源有限公司', logo: '' },
+          { time: '10:50–11:00', companyId: 'day2-06', name: '力能電實業股份有限公司', logo: '' },
+          { time: '11:00–11:10', companyId: 'day2-07', name: '加加減減股份有限公司', logo: '' },
+          { time: '11:10–11:20', companyId: 'day2-08', name: '主題分享 – 逵伊家科技', logo: '' },
+          { time: '11:20–11:30', companyId: 'day2-09', name: '主題分享 – 茂登碳中和環保', logo: '' },
+        ],
+      },
+      current: { session: 'day1', index: -1, blank: false },
+    };
+    const LS_KEY = 'pitch_simple_state_v1';
+
+    // ===== Dom 快取 =====
+    const $ = (id)=>document.getElementById(id);
+    const tabs = document.querySelectorAll('.tab');
+    const sections = document.querySelectorAll('.section');
+
+    // 簡單 Tab 切換（不動 history，避免 sandbox 問題）
+    tabs.forEach(t=>t.addEventListener('click',()=>{
+      tabs.forEach(x=>x.classList.toggle('active', x===t));
+      sections.forEach(s=>s.classList.toggle('active', s.id===t.dataset.tab));
+      if(t.dataset.tab==='agenda') renderAgenda();
+    }));
+    $('toControl').onclick = ()=> document.querySelector('.tab[data-tab="control"]').click();
+
+    // ===== 匯入/輸出 =====
+    function parseCSV(text){
+      return text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map((line, i)=>{
+        const parts = line.split(',').map(x=>x.trim());
+        const [time, name, logo=''] = parts;
+        if(!time || !name) return null; // 忽略不完整列
+        return { time, name, logo };
+      }).filter(Boolean);
+    }
+
+    function applyCSVTo(day){
+      const rows = parseCSV($('csv').value);
+      state.schedules[day] = rows.map((r, i)=>({ time:r.time, companyId:\`${day}-\${String(i+1).padStart(2,'0')}\`, name:r.name, logo:r.logo }));
+      if(state.current.session===day){ state.current.index = -1; }
+      save();
+      renderAgenda();
+      renderList();
+      updateStage();
+    }
+
+    $('applyDay1').onclick = ()=> applyCSVTo('day1');
+    $('applyDay2').onclick = ()=> applyCSVTo('day2');
+
+    $('clearDay').onclick = ()=>{
+      const day = $('session').value;
+      state.schedules[day] = [];
+      if(state.current.session===day){ state.current.index = -1; }
+      save(); renderAgenda(); renderList(); updateStage();
+    };
+
+    $('saveData').onclick = ()=>{ save(); alert('已存到本機瀏覽器（localStorage）'); };
+    $('loadData').onclick = ()=>{ load(); renderAgenda(); renderList(); updateStage(); alert('已從本機載入'); };
+
+    function save(){ localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+    function load(){ try{ Object.assign(state, JSON.parse(localStorage.getItem(LS_KEY)||'{}')); }catch(_){} }
+
+    // ===== 議程表渲染 =====
+    function renderAgenda(){
+      const day = $('agendaDay').value;
+      const rows = state.schedules[day]||[];
+      const wrap = $('agendaTableWrap');
+      if(!rows.length){ wrap.innerHTML = '<div class="panel muted">尚未設定議程。請到「控制」→「匯入/編輯」貼上 CSV。</div>'; return; }
+      const table = document.createElement('table');
+      table.innerHTML = '<thead><tr><th style="width:180px">時間</th><th>公司</th></tr></thead>';
+      const tbody = document.createElement('tbody');
+      rows.forEach(r=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = \`<td>\${r.time}</td><td>\${r.name}</td>\`;
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      wrap.replaceChildren(table);
+    }
+    $('agendaDay').onchange = renderAgenda;
+
+    // ===== 控制台：名單 =====
+    function renderList(){
+      const day = $('session').value;
+      const rows = state.schedules[day]||[];
+      const list = $('list');
+      list.innerHTML = '';
+      rows.forEach((r, i)=>{
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.innerHTML = \`<div class="num">#\${String(i+1).padStart(2,'0')}</div><div style="flex:1"><div><strong>\${r.name}</strong></div><div class="muted">\${r.time}</div></div><button class="btn">顯示</button>\`;
+        card.querySelector('button').onclick = ()=>{ state.current = { session:day, index:i, blank:false }; save(); updateStage(); highlight(); };
+        list.appendChild(card);
+      });
+      highlight();
+    }
+    $('session').onchange = ()=>{ renderList(); updateStage(); };
+
+    function highlight(){
+      const day = $('session').value;
+      const cards = $('list').querySelectorAll('.card');
+      cards.forEach((c,i)=>{
+        const on = state.current.session===day && state.current.index===i && !state.current.blank;
+        c.style.outline = on ? '2px solid var(--accent)' : 'none';
+      });
+    }
+
+    // ===== 控制按鈕 =====
+    $('prev').onclick = ()=> step(-1);
+    $('next').onclick = ()=> step(+1);
+    $('blank').onclick = ()=>{ state.current.blank = !state.current.blank; save(); updateStage(); highlight(); };
+    $('full').onclick = ()=>{
+      const el = $('stage');
+      try{ if(!document.fullscreenElement) el.requestFullscreen(); else document.exitFullscreen(); }catch(_){/* ignore */}
+    };
+
+    function step(delta){
+      const day = $('session').value;
+      const rows = state.schedules[day]||[];
+      if(!rows.length){ return; }
+      let i = state.current.session===day ? (state.current.index ?? -1) : -1;
+      i = Math.min(rows.length-1, Math.max(0, i + delta));
+      state.current = { session:day, index:i, blank:false };
+      save(); updateStage(); highlight();
+    }
+
+    // ===== 舞台畫面更新 =====
+    function updateStage(){
+      const title = $('stageTitle');
+      const logo = $('stageLogo');
+      const time = $('stageTime');
+      const next = $('stageNext');
+      const { session, index, blank } = state.current;
+      const rows = state.schedules[session]||[];
+      if(blank || index<0 || !rows.length){
+        title.textContent = '休息 / 即將開始';
+        time.textContent = '';
+        next.textContent = '';
+        logo.style.display = 'none';
+        return;
+      }
+      const cur = rows[index];
+      title.textContent = cur.name || '—';
+      time.textContent = cur.time ? `時段：${cur.time}` : '';
+      if(cur.logo){ logo.src = cur.logo; logo.style.display = 'block'; } else { logo.style.display = 'none'; }
+      const n = rows[index+1];
+      next.textContent = n ? `下一位：${n.name}` : '本場次最後一位';
+    }
+
+    // ===== 初始化 =====
+    function init(){
+      load();
+      renderAgenda();
+      renderList();
+      updateStage();
+      // 鍵盤：左右/B/F
+      window.addEventListener('keydown', (e)=>{
+        if(document.querySelector('#control.section.active')){
+          if(e.key==='ArrowLeft') $('prev').click();
+          if(e.key==='ArrowRight') $('next').click();
+          if(e.key.toLowerCase()==='b') $('blank').click();
+          if(e.key.toLowerCase()==='f') $('full').click();
+        }
+      });
+    }
+    init();
+
+    // ===== Debug 自測（?debug=1 顯示） =====
+    function runTests(){
+      const out=[]; const ok=(n,c,e='')=>out.push({n,ok:!!c,e});
+      try{ parseCSV('13:30 - 13:40, A'); ok('CSV 基本解析', true); }catch(e){ ok('CSV 基本解析', false, e.message); }
+      $('csv').value = '13:30 - 13:40, A\n13:40 - 13:50, B'; applyCSVTo('day1');
+      ok('Day1 匯入 2 筆', state.schedules.day1.length===2, state.schedules.day1.length);
+      $('session').value='day1'; renderList(); $('next').click(); ok('下一位切換到 #01', state.current.index===0, state.current.index);
+      $('next').click(); ok('再下一位切換到 #02', state.current.index===1, state.current.index);
+      $('blank').click(); ok('空白切換', state.current.blank===true);
+      const bar=$('testbar'); const all=out.every(x=>x.ok); bar.className = all?'ok':'bad'; bar.style.display='block';
+      bar.innerHTML = '<strong>自測：</strong> '+ out.map(x=>`${x.ok?'✅':'❌'} ${x.n}${x.e?`（${x.e}）`:''}`).join(' ・ ');
+    }
+    if(new URL(location.href).searchParams.get('debug')==='1') runTests();
+  </script>
+</body>
+</html>
